@@ -1,0 +1,121 @@
+{
+  "baseline_f1": 0.6778693920995172,
+  "engineered_f1": 0.5960115037225353,
+  "best_model": "RandomForest",
+  "results": {
+    "LogisticRegression": {
+      "f1_score": 0.5747218944144054,
+      "accuracy": 0.8944552557532311,
+      "roc_auc": NaN,
+      "confusion_matrix": [
+        [
+          70,
+          1,
+          0
+        ],
+        [
+          3,
+          9,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "class_precision": [
+        0.9603371774051694,
+        0.6737179487179487,
+        0.2
+      ]
+    },
+    "RandomForest": {
+      "f1_score": 0.5960115037225353,
+      "accuracy": 0.9234643702672518,
+      "roc_auc": NaN,
+      "confusion_matrix": [
+        [
+          69,
+          2,
+          0
+        ],
+        [
+          3,
+          9,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "class_precision": [
+        0.9635281385281385,
+        0.7514141414141414,
+        0.2
+      ]
+    },
+    "XGBoost": {
+      "f1_score": 0.5873361622187019,
+      "accuracy": 0.9168585225894876,
+      "roc_auc": NaN,
+      "confusion_matrix": [
+        [
+          68,
+          3,
+          0
+        ],
+        [
+          1,
+          11,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "class_precision": [
+        0.9644640009821505,
+        0.7370448179271708,
+        0.2
+      ]
+    },
+    "LightGBM": {
+      "f1_score": 0.5621510137505217,
+      "accuracy": 0.9084286429423679,
+      "roc_auc": NaN,
+      "confusion_matrix": [
+        [
+          67,
+          4,
+          0
+        ],
+        [
+          3,
+          9,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "class_precision": [
+        0.9502034796059862,
+        0.6854700854700855,
+        0.2
+      ]
+    }
+  },
+  "classes": [
+    "FREEZE",
+    "MICROGRAPHIA",
+    "NORMAL"
+  ],
+  "n_features_selected": 60
+}

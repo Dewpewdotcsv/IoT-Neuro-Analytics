@@ -1,0 +1,82 @@
+[
+  {
+    "feature": "angular_variance",
+    "importance": 0.8184418678283691
+  },
+  {
+    "feature": "gy_spec_entropy",
+    "importance": 0.528972327709198
+  },
+  {
+    "feature": "gz_zcr",
+    "importance": 0.49289876222610474
+  },
+  {
+    "feature": "gy_mean",
+    "importance": 0.25019359588623047
+  },
+  {
+    "feature": "gy_std",
+    "importance": 0.22986732423305511
+  },
+  {
+    "feature": "ay_peaks",
+    "importance": 0.2159111350774765
+  },
+  {
+    "feature": "gx_spec_entropy",
+    "importance": 0.18284310400485992
+  },
+  {
+    "feature": "gy_tremor_power",
+    "importance": 0.17503716051578522
+  },
+  {
+    "feature": "gy_var",
+    "importance": 0.16681331396102905
+  },
+  {
+    "feature": "gz_harmonic_energy",
+    "importance": 0.1652754545211792
+  },
+  {
+    "feature": "ay_jerk_mag",
+    "importance": 0.14279846847057343
+  },
+  {
+    "feature": "ay_harmonic_energy",
+    "importance": 0.12302771210670471
+  },
+  {
+    "feature": "gy_jerk_mag",
+    "importance": 0.09467364102602005
+  },
+  {
+    "feature": "sma",
+    "importance": 0.09416910260915756
+  },
+  {
+    "feature": "ay_energy",
+    "importance": 0.08992772549390793
+  },
+  {
+    "feature": "az_var",
+    "importance": 0.0826646164059639
+  },
+  {
+    "feature": "ay_mean",
+    "importance": 0.08237030357122421
+  },
+  {
+    "feature": "ay_var",
+    "importance": 0.07430753856897354
+  },
+  {
+    "feature": "gy_rms",
+    "importance": 0.07056199014186859
+  },
+  {
+    "feature": "gz_spec_entropy",
+    "importance": 0.06863363087177277
+  }
+]

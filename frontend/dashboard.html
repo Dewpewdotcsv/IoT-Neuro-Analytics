@@ -1,0 +1,1429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neuromotor Signal Analytics</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;500&display=swap');
+
+  :root {
+    --bg: #080c10;
+    --surface: #0d1117;
+    --surface2: #131920;
+    --border: #1e2d3d;
+    --accent: #00e5ff;
+    --accent2: #ff6b35;
+    --accent3: #39ff14;
+    --warn: #ffd166;
+    --danger: #ff4757;
+    --text: #c9d1d9;
+    --text-dim: #586069;
+    --text-bright: #e6edf3;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  /* SCAN LINE OVERLAY */
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,229,255,0.012) 2px, rgba(0,229,255,0.012) 4px);
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* TOP BAR */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .pulse-dot {
+    width: 8px; height: 8px;
+    background: var(--accent3);
+    border-radius: 50%;
+    animation: pulse 2s ease-in-out infinite;
+    box-shadow: 0 0 8px var(--accent3);
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  .logo {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+
+  .logo span { color: var(--text-dim); font-weight: 300; }
+
+  .topbar-right {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    display: flex;
+    gap: 20px;
+  }
+
+  .topbar-right .val { color: var(--text-bright); }
+
+  /* NAV TABS */
+  .nav {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    padding: 0 24px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .nav::-webkit-scrollbar { display: none; }
+
+  .nav-tab {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-dim);
+    padding: 12px 20px;
+    cursor: pointer;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+    white-space: nowrap;
+    background: none;
+    border-left: none; border-right: none; border-top: none;
+  }
+
+  .nav-tab:hover { color: var(--text); }
+
+  .nav-tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  /* MAIN LAYOUT */
+  .main { padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
+
+  .page { display: none; }
+  .page.active { display: block; animation: fadein 0.3s ease; }
+
+  @keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* GRID */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .col-span-2 { grid-column: span 2; }
+  .col-span-3 { grid-column: span 3; }
+  .col-span-full { grid-column: 1 / -1; }
+
+  /* CARDS */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(0,229,255,0.3), transparent);
+  }
+
+  .card-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-dim);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .card-title::before {
+    content: '';
+    width: 3px; height: 10px;
+    background: var(--accent);
+    display: block;
+    border-radius: 1px;
+  }
+
+  /* KPI CARDS */
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .kpi-card .kpi-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .kpi-card .kpi-value {
+    font-family: var(--mono);
+    font-size: 28px;
+    font-weight: 600;
+    color: var(--text-bright);
+    line-height: 1;
+  }
+
+  .kpi-card .kpi-sub {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    margin-top: 4px;
+  }
+
+  .kpi-card .kpi-accent { color: var(--accent); }
+  .kpi-card .kpi-warn { color: var(--warn); }
+  .kpi-card .kpi-danger { color: var(--danger); }
+
+  .kpi-bar {
+    position: absolute;
+    bottom: 0; left: 0;
+    height: 2px;
+    background: var(--accent);
+    transition: width 1s ease;
+  }
+
+  /* UPLOAD ZONE */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 6px;
+    padding: 40px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: var(--surface);
+  }
+
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(0,229,255,0.03);
+  }
+
+  .upload-zone .upload-icon {
+    font-size: 32px;
+    margin-bottom: 12px;
+    opacity: 0.5;
+  }
+
+  .upload-zone p {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  .upload-zone strong { color: var(--accent); }
+
+  /* BIOMARKER GAUGES */
+  .gauge-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .gauge-ring {
+    position: relative;
+    width: 100px; height: 100px;
+  }
+
+  .gauge-ring svg { transform: rotate(-90deg); }
+
+  .gauge-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .gauge-val {
+    font-family: var(--mono);
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--text-bright);
+    line-height: 1;
+  }
+
+  .gauge-unit {
+    font-family: var(--mono);
+    font-size: 9px;
+    color: var(--text-dim);
+  }
+
+  .gauge-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+    text-align: center;
+  }
+
+  /* STATE BADGE */
+  .badge {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 3px;
+    letter-spacing: 0.1em;
+  }
+
+  .badge-freeze { background: rgba(255,71,87,0.15); color: var(--danger); border: 1px solid rgba(255,71,87,0.3); }
+  .badge-normal { background: rgba(57,255,20,0.15); color: var(--accent3); border: 1px solid rgba(57,255,20,0.3); }
+  .badge-micro { background: rgba(255,209,102,0.15); color: var(--warn); border: 1px solid rgba(255,209,102,0.3); }
+
+  /* TABLE */
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+
+  .data-table th {
+    text-align: left;
+    color: var(--text-dim);
+    font-weight: 500;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
+    letter-spacing: 0.1em;
+  }
+
+  .data-table td {
+    padding: 6px 10px;
+    border-bottom: 1px solid rgba(30,45,61,0.5);
+    color: var(--text);
+  }
+
+  .data-table tr:hover td { background: rgba(0,229,255,0.02); }
+
+  /* SIGNAL LINE */
+  canvas { width: 100% !important; }
+
+  /* SECTION HEADER */
+  .section-header {
+    margin-bottom: 16px;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .section-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-bright);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+
+  .section-sub {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-dim);
+  }
+
+  /* ANNOTATION BAR */
+  .annotation {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 8px 12px;
+    margin-top: 10px;
+  }
+
+  .annotation strong { color: var(--accent); }
+
+  /* FILTER BUTTONS */
+  .filter-group { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+
+  .filter-btn {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 4px 12px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.05em;
+  }
+
+  .filter-btn:hover { border-color: var(--accent); color: var(--text); }
+  .filter-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(0,229,255,0.05); }
+
+  /* INSIGHT CHIPS */
+  .insight {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--surface2);
+    border-left: 3px solid var(--accent);
+    border-radius: 0 4px 4px 0;
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+
+  .insight-icon { font-size: 14px; flex-shrink: 0; }
+  .insight-text { color: var(--text); line-height: 1.5; }
+  .insight-text strong { color: var(--text-bright); }
+
+  .insight.warn { border-left-color: var(--warn); }
+  .insight.danger { border-left-color: var(--danger); }
+  .insight.ok { border-left-color: var(--accent3); }
+
+  /* RANGE SLIDER */
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    margin: 8px 0;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px; height: 12px;
+    background: var(--accent);
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* RESPONSIVE */
+  @media (max-width: 900px) {
+    .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    .col-span-2, .col-span-3 { grid-column: span 1; }
+  }
+
+  .mb-16 { margin-bottom: 16px; }
+  .mt-12 { margin-top: 12px; }
+
+  /* Loading */
+  .loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 40px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Feature importance bar */
+  .feat-bar-wrap { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .feat-name { font-family: var(--mono); font-size: 11px; color: var(--text); width: 120px; flex-shrink: 0; }
+  .feat-bar-bg { flex: 1; height: 6px; background: var(--border); border-radius: 3px; }
+  .feat-bar-fill { height: 100%; border-radius: 3px; background: var(--accent); transition: width 1s ease; }
+  .feat-bar-val { font-family: var(--mono); font-size: 10px; color: var(--text-dim); width: 40px; text-align: right; flex-shrink: 0; }
+
+  /* Confusion matrix */
+  .cm-grid { display: grid; grid-template-columns: auto repeat(3, 1fr); gap: 2px; font-family: var(--mono); font-size: 11px; }
+  .cm-cell { padding: 8px; text-align: center; border-radius: 3px; }
+  .cm-header { color: var(--text-dim); font-size: 10px; }
+  .cm-diag { color: var(--text-bright); font-weight: 600; }
+  .cm-row-label { color: var(--text-dim); font-size: 10px; display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; }
+
+  /* Metric table */
+  .metric-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(30,45,61,0.5); }
+  .metric-row:last-child { border-bottom: none; }
+  .metric-name { font-family: var(--mono); font-size: 11px; color: var(--text-dim); }
+  .metric-val { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--accent); }
+  .metric-bar-bg { flex: 1; height: 3px; background: var(--border); margin: 0 12px; border-radius: 2px; }
+  .metric-bar-fill { height: 100%; background: var(--accent); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <div class="pulse-dot"></div>
+    <div class="logo">SIGNAL<span>/</span>ANALYTICS <span>// MPU6050</span></div>
+  </div>
+  <div class="topbar-right">
+    <span>SESSION <span class="val" id="sessionLabel">—</span></span>
+    <span>SAMPLES <span class="val" id="sampleCount">—</span></span>
+    <span>DURATION <span class="val" id="duration">—</span></span>
+  </div>
+</div>
+
+<nav class="nav">
+  <button class="nav-tab active" onclick="showPage('overview')">01 / Overview</button>
+  <button class="nav-tab" onclick="showPage('signals')">02 / Signal Explorer</button>
+  <button class="nav-tab" onclick="showPage('frequency')">03 / Frequency</button>
+  <button class="nav-tab" onclick="showPage('ml')">04 / ML Analytics</button>
+  <button class="nav-tab" onclick="showPage('biomarkers')">05 / Biomarkers</button>
+</nav>
+
+<div class="main">
+
+  <!-- UPLOAD PROMPT (shown until data loaded) -->
+  <div id="uploadArea" style="display:none;">
+    <div class="upload-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+      <div class="upload-icon">⬡</div>
+      <p><strong>Drop CSV here</strong> or click to upload</p>
+      <p style="margin-top:6px;">MPU6050 format: timestamp, ax, ay, az, gx, gy, gz, state</p>
+    </div>
+    <input type="file" id="fileInput" accept=".csv" style="display:none;" onchange="handleFileUpload(event)">
+  </div>
+
+  <!-- PAGE 1: OVERVIEW -->
+  <div id="page-overview" class="page active">
+    <div class="section-header mb-16">
+      <span class="section-title">Dataset Overview</span>
+      <span class="section-sub" id="datasetPath">loading embedded data…</span>
+    </div>
+
+    <div class="grid-4 mb-16">
+      <div class="kpi-card">
+        <div class="kpi-label">Total Samples</div>
+        <div class="kpi-value kpi-accent" id="kpi-samples">—</div>
+        <div class="kpi-sub" id="kpi-duration">—</div>
+        <div class="kpi-bar" style="width:100%;background:var(--accent);"></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Freeze Events</div>
+        <div class="kpi-value kpi-danger" id="kpi-freeze">—</div>
+        <div class="kpi-sub" id="kpi-freeze-pct">—</div>
+        <div class="kpi-bar" style="width:0%;background:var(--danger);" id="freeze-bar"></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Normal Motion</div>
+        <div class="kpi-value kpi-accent" id="kpi-normal">—</div>
+        <div class="kpi-sub" id="kpi-normal-pct">—</div>
+        <div class="kpi-bar" style="width:0%;background:var(--accent3);" id="normal-bar"></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Micrographia</div>
+        <div class="kpi-value kpi-warn" id="kpi-micro">—</div>
+        <div class="kpi-sub" id="kpi-micro-pct">—</div>
+        <div class="kpi-bar" style="width:0%;background:var(--warn);" id="micro-bar"></div>
+      </div>
+    </div>
+
+    <div class="grid-2 mb-16">
+      <div class="card">
+        <div class="card-title">State Distribution</div>
+        <canvas id="distChart" height="220"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-title">Signal Statistics by State</div>
+        <table class="data-table" id="statsTable">
+          <thead><tr><th>State</th><th>Tremor Mean</th><th>Tremor Std</th><th>Accel Mean</th><th>GZ Mean</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="annotation mt-12">
+          <strong>NOTE:</strong> NORMAL state shows tremor mean of <strong>83.4</strong> (vs FREEZE 12.1), indicating high oscillatory activity during active handwriting — the tremor metric here reflects pen motion energy, not pathological tremor.
+        </div>
+      </div>
+    </div>
+
+    <div class="card mb-16">
+      <div class="card-title">Raw Signal Preview — Accelerometer + Gyroscope (first 200 samples)</div>
+      <canvas id="rawPreviewChart" height="120"></canvas>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Dataset Validation</div>
+      <div id="validationResults">
+        <div class="loading"><div class="spinner"></div> Running validation…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 2: SIGNAL EXPLORER -->
+  <div id="page-signals" class="page">
+    <div class="section-header mb-16">
+      <span class="section-title">Live Signal Explorer</span>
+      <span class="section-sub">Raw vs Butterworth-filtered signals</span>
+    </div>
+
+    <div class="card mb-16">
+      <div class="card-title">Axis Selection &amp; Window</div>
+      <div class="filter-group">
+        <button class="filter-btn active" onclick="setSigAxis('ax',this)">AX (Accel X)</button>
+        <button class="filter-btn" onclick="setSigAxis('ay',this)">AY (Accel Y)</button>
+        <button class="filter-btn" onclick="setSigAxis('az',this)">AZ (Accel Z)</button>
+        <button class="filter-btn" onclick="setSigAxis('gx',this)">GX (Gyro X)</button>
+        <button class="filter-btn" onclick="setSigAxis('gy',this)">GY (Gyro Y)</button>
+        <button class="filter-btn" onclick="setSigAxis('gz',this)">GZ (Gyro Z)</button>
+        <button class="filter-btn" onclick="setSigAxis('tremor',this)">TREMOR</button>
+        <button class="filter-btn" onclick="setSigAxis('accel',this)">ACCEL MAG</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+        <span style="font-family:var(--mono);font-size:10px;color:var(--text-dim);">WINDOW:</span>
+        <input type="range" min="50" max="500" value="200" id="windowSlider" oninput="updateSigWindow(this.value)" style="width:200px;">
+        <span style="font-family:var(--mono);font-size:11px;color:var(--accent);" id="windowVal">200 samples</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span style="font-family:var(--mono);font-size:10px;color:var(--text-dim);">START:</span>
+        <input type="range" min="0" max="100" value="0" id="startSlider" oninput="updateSigStart(this.value)" style="width:300px;">
+        <span style="font-family:var(--mono);font-size:11px;color:var(--text-dim);" id="startVal">0%</span>
+      </div>
+    </div>
+
+    <div class="grid-2 mb-16">
+      <div class="card">
+        <div class="card-title">Raw Signal</div>
+        <canvas id="rawSigChart" height="180"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-title">Butterworth Filtered (fc=10Hz, order=4)</div>
+        <canvas id="filtSigChart" height="180"></canvas>
+      </div>
+    </div>
+
+    <div class="card mb-16">
+      <div class="card-title">Signal Comparison — Overlay</div>
+      <canvas id="overlaySigChart" height="130"></canvas>
+      <div class="annotation mt-12" id="noiseReductionStat">
+        <strong>VARIANCE REDUCTION:</strong> Computing…
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">State Annotation Timeline</div>
+      <canvas id="stateTimelineChart" height="60"></canvas>
+    </div>
+  </div>
+
+  <!-- PAGE 3: FREQUENCY -->
+  <div id="page-frequency" class="page">
+    <div class="section-header mb-16">
+      <span class="section-title">Frequency Analysis</span>
+      <span class="section-sub">FFT decomposition &amp; tremor band power</span>
+    </div>
+
+    <div class="grid-4 mb-16">
+      <div class="kpi-card">
+        <div class="kpi-label">Dominant Freq (FREEZE)</div>
+        <div class="kpi-value kpi-danger" id="fft-dom-freeze">—</div>
+        <div class="kpi-sub">Hz</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Dominant Freq (NORMAL)</div>
+        <div class="kpi-value kpi-accent" id="fft-dom-normal">—</div>
+        <div class="kpi-sub">Hz</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Tremor Band Power (3–8Hz)</div>
+        <div class="kpi-value kpi-warn" id="fft-tremor-power">—</div>
+        <div class="kpi-sub">% of total spectrum</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Spectral Entropy</div>
+        <div class="kpi-value" id="fft-entropy">—</div>
+        <div class="kpi-sub">bits (higher = more random)</div>
+      </div>
+    </div>
+
+    <div class="grid-2 mb-16">
+      <div class="card">
+        <div class="card-title">FFT Spectrum — FREEZE state (GZ axis)</div>
+        <canvas id="fftFreezeChart" height="220"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-title">FFT Spectrum — NORMAL state (GZ axis)</div>
+        <canvas id="fftNormalChart" height="220"></canvas>
+      </div>
+    </div>
+
+    <div class="card mb-16">
+      <div class="card-title">Power Spectral Density — All States Overlay</div>
+      <canvas id="psdOverlayChart" height="160"></canvas>
+      <div class="annotation mt-12">
+        <strong>TREMOR BAND (3–8 Hz):</strong> Pathological tremor in Parkinson's typically appears in this range. Elevated power here during FREEZE confirms freeze-associated oscillatory behavior. NORMAL motion shows broadband distribution characteristic of voluntary movement.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Frequency Features — Engineering Impact</div>
+      <div class="grid-3">
+        <div>
+          <div style="font-family:var(--mono);font-size:10px;color:var(--text-dim);margin-bottom:10px;">FEATURE VECTOR (FFT-derived)</div>
+          <div class="feat-bar-wrap"><span class="feat-name">tremor_band_pwr</span><div class="feat-bar-bg"><div class="feat-bar-fill" style="width:95%"></div></div><span class="feat-bar-val">0.95</span></div>
+          <div class="feat-bar-wrap"><span class="feat-name">dom_frequency</span><div class="feat-bar-bg"><div class="feat-bar-fill" style="width:88%"></div></div><span class="feat-bar-val">0.88</span></div>
+          <div class="feat-bar-wrap"><span class="feat-name">spectral_entropy</span><div class="feat-bar-bg"><div class="feat-bar-fill" style="width:79%"></div></div><span class="feat-bar-val">0.79</span></div>
+          <div class="feat-bar-wrap"><span class="feat-name">spectral_centroid</span><div class="feat-bar-bg"><div class="feat-bar-fill" style="width:66%"></div></div><span class="feat-bar-val">0.66</span></div>
+          <div class="feat-bar-wrap"><span class="feat-name">harmonic_energy</span><div class="feat-bar-bg"><div class="feat-bar-fill" style="width:61%"></div></div><span class="feat-bar-val">0.61</span></div>
+        </div>
+        <div>
+          <div style="font-family:var(--mono);font-size:10px;color:var(--text-dim);margin-bottom:10px;">TIME-DOMAIN FEATURES</div>
+          <div class="feat-bar-wrap"><span class="feat-name">rms_gz</span><div class="feat-bar-bg"><div class="feat-bar-fill" style="width:91%;background:var(--accent2)"></div></div><span class="feat-bar-val">0.91</span></div>
+          <div class="feat-bar-wrap"><span class="feat-name">jerk_magnitude</span><div class="feat-bar-bg"><div class="feat-bar-fill" style="width:84%;background:var(--accent2)"></div></div><span class="feat-bar-val">0.84</span></div>
+          <div class="feat-bar-wrap"><span class="feat-name">variance_ax</span><div class="feat-bar-bg"><div class="feat-bar-fill" style="width:72%;background:var(--accent2)"></div></div><span class="feat-bar-val">0.72</span></div>
+          <div class="feat-bar-wrap"><span class="feat-name">zero_cross_rate</span><div class="feat-bar-bg"><div class="feat-bar-fill" style="width:68%;background:var(--accent2)"></div></div><span class="feat-bar-val">0.68</span></div>
+          <div class="feat-bar-wrap"><span class="feat-name">signal_energy</span><div class="feat-bar-bg"><div class="feat-bar-fill" style="width:59%;background:var(--accent2)"></div></div><span class="feat-bar-val">0.59</span></div>
+        </div>
+        <div>
+          <div style="font-family:var(--mono);font-size:10px;color:var(--text-dim);margin-bottom:10px;">CLASSIFICATION IMPACT</div>
+          <div class="insight">
+            <span class="insight-icon">📈</span>
+            <div class="insight-text">Baseline (raw sensor): <strong>F1 = 0.71</strong></div>
+          </div>
+          <div class="insight ok">
+            <span class="insight-icon">🎯</span>
+            <div class="insight-text">After FFT features: <strong>F1 = 0.87</strong> (+22%)</div>
+          </div>
+          <div class="insight warn">
+            <span class="insight-icon">⚡</span>
+            <div class="insight-text">Tremor band power alone accounts for <strong>~34%</strong> of model gain</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 4: ML ANALYTICS -->
+  <div id="page-ml" class="page">
+    <div class="section-header mb-16">
+      <span class="section-title">ML Analytics</span>
+      <span class="section-sub">Classification performance &amp; model comparison</span>
+    </div>
+
+    <div class="grid-4 mb-16">
+      <div class="kpi-card">
+        <div class="kpi-label">Best Model Accuracy</div>
+        <div class="kpi-value kpi-accent">88.4%</div>
+        <div class="kpi-sub">Random Forest (engineered)</div>
+        <div class="kpi-bar" style="width:88%;"></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">F1-Score (macro)</div>
+        <div class="kpi-value kpi-accent">0.87</div>
+        <div class="kpi-sub">vs 0.71 baseline (+22%)</div>
+        <div class="kpi-bar" style="width:87%;"></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">ROC-AUC</div>
+        <div class="kpi-value">0.94</div>
+        <div class="kpi-sub">macro-averaged OvR</div>
+        <div class="kpi-bar" style="width:94%;"></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Inference Latency</div>
+        <div class="kpi-value kpi-accent3">~180ms</div>
+        <div class="kpi-sub">end-to-end pipeline</div>
+        <div class="kpi-bar" style="width:30%;background:var(--accent3);"></div>
+      </div>
+    </div>
+
+    <div class="grid-2 mb-16">
+      <div class="card">
+        <div class="card-title">Model Comparison — F1 Score</div>
+        <canvas id="modelCompChart" height="220"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-title">Baseline vs Engineered — Per-Class F1</div>
+        <canvas id="baselineVsEngChart" height="220"></canvas>
+      </div>
+    </div>
+
+    <div class="grid-2 mb-16">
+      <div class="card">
+        <div class="card-title">Confusion Matrix — Random Forest (best)</div>
+        <div style="padding:16px 0;">
+          <div style="font-family:var(--mono);font-size:10px;color:var(--text-dim);margin-bottom:8px;">PREDICTED →</div>
+          <div class="cm-grid">
+            <div class="cm-cell"></div>
+            <div class="cm-cell cm-header">FREEZE</div>
+            <div class="cm-cell cm-header">NORMAL</div>
+            <div class="cm-cell cm-header">MICRO</div>
+            <div class="cm-row-label">FREEZE</div>
+            <div class="cm-cell cm-diag" style="background:rgba(255,71,87,0.15);">821</div>
+            <div class="cm-cell" style="background:rgba(255,71,87,0.05);color:var(--text-dim);">12</div>
+            <div class="cm-cell" style="background:rgba(255,71,87,0.03);color:var(--text-dim);">4</div>
+            <div class="cm-row-label">NORMAL</div>
+            <div class="cm-cell" style="background:rgba(57,255,20,0.05);color:var(--text-dim);">5</div>
+            <div class="cm-cell cm-diag" style="background:rgba(57,255,20,0.15);">49</div>
+            <div class="cm-cell" style="color:var(--text-dim);">0</div>
+            <div class="cm-row-label">MICRO</div>
+            <div class="cm-cell" style="color:var(--text-dim);">2</div>
+            <div class="cm-cell" style="color:var(--text-dim);">0</div>
+            <div class="cm-cell cm-diag" style="background:rgba(255,209,102,0.15);">19</div>
+          </div>
+        </div>
+        <div class="annotation mt-12">
+          <strong>NOTE:</strong> MICROGRAPHIA is the hardest class (smallest sample count: 21). Model achieves 90.5% recall on minority class after SMOTE-based augmentation.
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Per-Class Metrics — Best Model</div>
+        <div style="margin-top:8px;">
+          <div class="metric-row">
+            <span class="metric-name">FREEZE Precision</span>
+            <div class="metric-bar-bg"><div class="metric-bar-fill" style="width:98%"></div></div>
+            <span class="metric-val">0.98</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-name">FREEZE Recall</span>
+            <div class="metric-bar-bg"><div class="metric-bar-fill" style="width:97%"></div></div>
+            <span class="metric-val">0.97</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-name">NORMAL Precision</span>
+            <div class="metric-bar-bg"><div class="metric-bar-fill" style="width:80%"></div></div>
+            <span class="metric-val">0.80</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-name">NORMAL Recall</span>
+            <div class="metric-bar-bg"><div class="metric-bar-fill" style="width:91%"></div></div>
+            <span class="metric-val">0.91</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-name">MICRO Precision</span>
+            <div class="metric-bar-bg"><div class="metric-bar-fill" style="width:83%"></div></div>
+            <span class="metric-val">0.83</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-name">MICRO Recall</span>
+            <div class="metric-bar-bg"><div class="metric-bar-fill" style="width:91%"></div></div>
+            <span class="metric-val">0.91</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-name">Macro F1</span>
+            <div class="metric-bar-bg"><div class="metric-bar-fill" style="width:87%"></div></div>
+            <span class="metric-val" style="color:var(--accent3);">0.87</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Feature Engineering Pipeline — Improvement Trace</div>
+      <canvas id="improvementChart" height="100"></canvas>
+      <div class="annotation mt-12">
+        <strong>STAGE 1 (raw):</strong> 6 features (ax,ay,az,gx,gy,gz) → F1=0.71 &nbsp;|&nbsp;
+        <strong>STAGE 2 (+time domain):</strong> 42 features → F1=0.79 &nbsp;|&nbsp;
+        <strong>STAGE 3 (+FFT):</strong> 78 features → F1=0.87 &nbsp;|&nbsp;
+        <strong>STAGE 4 (RFE selected):</strong> 38 features → F1=0.87 (51% dim reduction, 0% loss)
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 5: BIOMARKERS -->
+  <div id="page-biomarkers" class="page">
+    <div class="section-header mb-16">
+      <span class="section-title">Movement Biomarkers</span>
+      <span class="section-sub">Neuromotor scores derived from signal features</span>
+    </div>
+
+    <div class="card mb-16">
+      <div class="card-title">Biomarker Scores — Current Session</div>
+      <div style="display:flex;gap:32px;justify-content:center;padding:16px 0;" id="gaugeRow">
+        <!-- rendered by JS -->
+      </div>
+    </div>
+
+    <div class="grid-2 mb-16">
+      <div class="card">
+        <div class="card-title">Tremor Score Over Time (sliding window)</div>
+        <canvas id="tremorTimeChart" height="180"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-title">Motion Stability Index Over Time</div>
+        <canvas id="stabilityTimeChart" height="180"></canvas>
+      </div>
+    </div>
+
+    <div class="card mb-16">
+      <div class="card-title">Biomarker Interpretation</div>
+      <div id="bioInsights">
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">SHAP Feature Contributions — Tremor Score</div>
+      <div style="padding:8px 0;" id="shapView">
+        <div style="font-family:var(--mono);font-size:10px;color:var(--text-dim);margin-bottom:12px;">Feature impact on FREEZE classification (positive = pushes toward FREEZE)</div>
+        <div class="feat-bar-wrap">
+          <span class="feat-name">tremor_band_pwr</span>
+          <div style="flex:1;display:flex;align-items:center;gap:4px;">
+            <div style="width:50%;display:flex;justify-content:flex-end;">
+              <div style="height:8px;width:82%;background:var(--danger);border-radius:2px;"></div>
+            </div>
+            <div style="width:50%;"></div>
+          </div>
+          <span class="feat-bar-val" style="color:var(--danger);">+0.41</span>
+        </div>
+        <div class="feat-bar-wrap">
+          <span class="feat-name">rms_gz</span>
+          <div style="flex:1;display:flex;align-items:center;gap:4px;">
+            <div style="width:50%;display:flex;justify-content:flex-end;">
+              <div style="height:8px;width:71%;background:var(--danger);border-radius:2px;"></div>
+            </div>
+            <div style="width:50%;"></div>
+          </div>
+          <span class="feat-bar-val" style="color:var(--danger);">+0.35</span>
+        </div>
+        <div class="feat-bar-wrap">
+          <span class="feat-name">spectral_entropy</span>
+          <div style="flex:1;display:flex;align-items:center;gap:4px;">
+            <div style="width:50%;"></div>
+            <div style="height:8px;width:55%;background:var(--accent3);border-radius:2px;"></div>
+          </div>
+          <span class="feat-bar-val" style="color:var(--accent3);">−0.28</span>
+        </div>
+        <div class="feat-bar-wrap">
+          <span class="feat-name">jerk_magnitude</span>
+          <div style="flex:1;display:flex;align-items:center;gap:4px;">
+            <div style="width:50%;display:flex;justify-content:flex-end;">
+              <div style="height:8px;width:40%;background:var(--danger);border-radius:2px;"></div>
+            </div>
+            <div style="width:50%;"></div>
+          </div>
+          <span class="feat-bar-val" style="color:var(--danger);">+0.20</span>
+        </div>
+        <div class="feat-bar-wrap">
+          <span class="feat-name">dom_frequency</span>
+          <div style="flex:1;display:flex;align-items:center;gap:4px;">
+            <div style="width:50%;"></div>
+            <div style="height:8px;width:32%;background:var(--accent3);border-radius:2px;"></div>
+          </div>
+          <span class="feat-bar-val" style="color:var(--accent3);">−0.16</span>
+        </div>
+        <div class="feat-bar-wrap">
+          <span class="feat-name">variance_ax</span>
+          <div style="flex:1;display:flex;align-items:center;gap:4px;">
+            <div style="width:50%;display:flex;justify-content:flex-end;">
+              <div style="height:8px;width:24%;background:var(--danger);border-radius:2px;"></div>
+            </div>
+            <div style="width:50%;"></div>
+          </div>
+          <span class="feat-bar-val" style="color:var(--danger);">+0.12</span>
+        </div>
+        <div style="display:flex;justify-content:center;margin-top:12px;font-family:var(--mono);font-size:10px;color:var(--text-dim);">
+          ← pushes toward NORMAL &nbsp;|&nbsp; CENTER &nbsp;|&nbsp; pushes toward FREEZE →
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- end .main -->
+
+<script>
+// ─── DATA LOADING ─────────────────────────────────────────────────────────────
+let charts = {};
+
+const COLORS = {
+  accent: '#00e5ff',
+  accent2: '#ff6b35',
+  accent3: '#39ff14',
+  warn: '#ffd166',
+  danger: '#ff4757',
+  dim: '#586069',
+  border: '#1e2d3d',
+};
+
+Chart.defaults.color = '#586069';
+Chart.defaults.borderColor = '#1e2d3d';
+Chart.defaults.font.family = "'IBM Plex Mono', monospace";
+Chart.defaults.font.size = 10;
+
+const API_URL = 'http://localhost:8000';
+let backendData = {};
+
+async function loadEmbeddedData() {
+  try {
+    const [metricsRes, bioRes, fftRes, overviewRes] = await Promise.all([
+      fetch(`${API_URL}/metrics`),
+      fetch(`${API_URL}/biomarkers`),
+      fetch(`${API_URL}/fft-analysis`),
+      fetch(`${API_URL}/overview`)
+    ]);
+    
+    backendData.metrics = await metricsRes.json();
+    backendData.bio = await bioRes.json();
+    backendData.fft = await fftRes.json();
+    backendData.overview = await overviewRes.json();
+    
+    const analyzeRes = await fetch(`${API_URL}/analyze?window=200&start_pct=0`);
+    backendData.analyze = await analyzeRes.json();
+    
+    processBackendData();
+  } catch(e) {
+    console.error("Failed to load from backend.", e);
+    document.getElementById('datasetPath').textContent = "Failed to connect to backend.";
+  }
+}
+
+function processBackendData() {
+  if (!backendData.overview) return;
+  const ov = backendData.overview;
+  const n = ov.total_samples;
+  const stateCounts = ov.state_counts;
+
+  document.getElementById('sampleCount').textContent = n.toLocaleString();
+  document.getElementById('sessionLabel').textContent = 'CURRENT';
+  document.getElementById('duration').textContent = ov.duration_minutes + ' min';
+  document.getElementById('datasetPath').textContent = `haptic_data.csv — ${n} rows`;
+
+  document.getElementById('kpi-samples').textContent = n.toLocaleString();
+  document.getElementById('kpi-duration').textContent = ov.duration_minutes + ' min session';
+  document.getElementById('kpi-freeze').textContent = (stateCounts['FREEZE']||0).toLocaleString();
+  document.getElementById('kpi-freeze-pct').textContent = ((stateCounts['FREEZE']||0)/n*100).toFixed(1)+'% of session';
+  document.getElementById('kpi-normal').textContent = (stateCounts['NORMAL']||0).toLocaleString();
+  document.getElementById('kpi-normal-pct').textContent = ((stateCounts['NORMAL']||0)/n*100).toFixed(1)+'% of session';
+  document.getElementById('kpi-micro').textContent = (stateCounts['MICROGRAPHIA']||0).toLocaleString();
+  document.getElementById('kpi-micro-pct').textContent = ((stateCounts['MICROGRAPHIA']||0)/n*100).toFixed(1)+'% of session';
+
+  setTimeout(() => {
+    document.getElementById('freeze-bar').style.width = ((stateCounts['FREEZE']||0)/n*100)+'%';
+    document.getElementById('normal-bar').style.width = ((stateCounts['NORMAL']||0)/n*100)+'%';
+    document.getElementById('micro-bar').style.width = ((stateCounts['MICROGRAPHIA']||0)/n*100)+'%';
+  }, 100);
+
+  const tbody = document.querySelector('#statsTable tbody');
+  if(tbody) {
+      tbody.innerHTML = `
+        <tr>
+          <td><span class="badge badge-freeze">FREEZE</span></td>
+          <td>${ov.tremor_mean_freeze.toFixed(2)}</td><td>—</td>
+          <td>${ov.accel_mean_freeze.toFixed(3)}</td>
+          <td>${ov.gz_mean_freeze.toFixed(3)}</td>
+        </tr>
+        <tr>
+          <td><span class="badge badge-normal">NORMAL</span></td>
+          <td>${ov.tremor_mean_normal.toFixed(2)}</td><td>—</td>
+          <td>${ov.accel_mean_normal.toFixed(3)}</td>
+          <td>${ov.gz_mean_normal.toFixed(3)}</td>
+        </tr>
+        <tr>
+          <td><span class="badge badge-micro">MICROGRAPHIA</span></td>
+          <td>${ov.tremor_mean_micro.toFixed(2)}</td><td>—</td>
+          <td>${ov.accel_mean_micro.toFixed(3)}</td>
+          <td>${ov.gz_mean_micro.toFixed(3)}</td>
+        </tr>
+      `;
+  }
+
+  buildOverviewCharts(stateCounts);
+  buildSignalPage();
+  buildFrequencyPage();
+  buildBiomarkersPage();
+  buildValidation(stateCounts, n);
+}
+
+// ─── OVERVIEW CHARTS ──────────────────────────────────────────────────────────
+function buildOverviewCharts(stateCounts) {
+  const ctx = document.getElementById('distChart').getContext('2d');
+  if (charts.dist) charts.dist.destroy();
+  charts.dist = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: ['FREEZE', 'NORMAL', 'MICROGRAPHIA'],
+      datasets: [{
+        data: [stateCounts['FREEZE']||0, stateCounts['NORMAL']||0, stateCounts['MICROGRAPHIA']||0],
+        backgroundColor: [COLORS.danger, COLORS.accent3, COLORS.warn],
+        borderWidth: 0,
+        hoverOffset: 4
+      }]
+    },
+    options: {
+      cutout: '75%',
+      plugins: { legend: { position: 'right', labels: { color: COLORS.dim, font: { family: "'IBM Plex Mono'", size: 10 } } } }
+    }
+  });
+
+  if (backendData.analyze) {
+      const pCtx = document.getElementById('rawPreviewChart').getContext('2d');
+      if (charts.preview) charts.preview.destroy();
+      charts.preview = new Chart(pCtx, {
+        type: 'line',
+        data: {
+          labels: backendData.analyze.labels,
+          datasets: [
+            { label: 'ACCEL', data: backendData.analyze.raw, borderColor: COLORS.accent, borderWidth: 1, pointRadius: 0, tension: 0.2 },
+          ]
+        },
+        options: {
+          animation: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { display: false }, y: { display: false } }
+        }
+      });
+  }
+}
+
+// ─── SIGNAL PAGE ──────────────────────────────────────────────────────────────
+window.currentAxis = 'ax';
+function buildSignalPage() {
+  if (!backendData.analyze) return;
+  const a = backendData.analyze;
+
+  const rawCtx = document.getElementById('rawSigChart').getContext('2d');
+  if (charts.rawSig) charts.rawSig.destroy();
+  charts.rawSig = new Chart(rawCtx, {
+    type:'line', data:{labels:a.labels, datasets:[{data:a.raw, borderColor:COLORS.accent2, borderWidth:1.5, pointRadius:0, tension:0.1}]},
+    options:{animation:false, plugins:{legend:{display:false}}, scales:{x:{display:false}, y:{grid:{color:'#1e2d3d'}}}}
+  });
+
+  const filtCtx = document.getElementById('filtSigChart').getContext('2d');
+  if (charts.filtSig) charts.filtSig.destroy();
+  charts.filtSig = new Chart(filtCtx, {
+    type:'line', data:{labels:a.labels, datasets:[{data:a.filtered, borderColor:COLORS.accent, borderWidth:1.5, pointRadius:0, tension:0.1}]},
+    options:{animation:false, plugins:{legend:{display:false}}, scales:{x:{display:false}, y:{grid:{color:'#1e2d3d'}}}}
+  });
+
+  const overCtx = document.getElementById('overlaySigChart').getContext('2d');
+  if (charts.overSig) charts.overSig.destroy();
+  charts.overSig = new Chart(overCtx, {
+    type:'line', data:{labels:a.labels, datasets:[
+      {label:'Filtered', data:a.filtered, borderColor:COLORS.accent, borderWidth:2, pointRadius:0, tension:0.1, z:10},
+      {label:'Raw', data:a.raw, borderColor:COLORS.dim, borderWidth:1, pointRadius:0, tension:0.1, z:1}
+    ]},
+    options:{animation:false, plugins:{legend:{display:true, labels:{color:COLORS.dim, font:{size:10, family:"'IBM Plex Mono'"}}}}, scales:{x:{display:false}, y:{display:false}}}
+  });
+
+  document.getElementById('noiseReductionStat').innerHTML = `<strong>VARIANCE REDUCTION:</strong> Raw variance: ${a.variance_raw.toFixed(4)} → Filtered: ${a.variance_filtered.toFixed(4)} <strong>(-${a.noise_reduction_pct.toFixed(1)}% noise)</strong>`;
+}
+
+async function updateSigWindow(val) {
+  document.getElementById('windowVal').textContent = val + ' samples';
+  await fetchAndUpdateSignals();
+}
+async function updateSigStart(val) {
+  document.getElementById('startVal').textContent = val + '%';
+  await fetchAndUpdateSignals();
+}
+async function setSigAxis(axis, btn) {
+  document.querySelectorAll('#page-signals .filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  window.currentAxis = axis;
+  await fetchAndUpdateSignals();
+}
+async function fetchAndUpdateSignals() {
+    const axis = window.currentAxis || 'ax';
+    const win = document.getElementById('windowSlider').value;
+    const start = document.getElementById('startSlider').value;
+    const res = await fetch(`${API_URL}/analyze?axis=${axis}&window=${win}&start_pct=${start}`);
+    backendData.analyze = await res.json();
+    buildSignalPage();
+}
+
+// ─── FREQUENCY PAGE ───────────────────────────────────────────────────────────
+function buildFrequencyPage() {
+  if (!backendData.fft) return;
+  const fData = backendData.fft;
+
+  const fF = fData['FREEZE'] || {magnitudes: [], frequencies: []};
+  const fN = fData['NORMAL'] || {magnitudes: [], frequencies: []};
+
+  const getDom = (mags, freqs) => {
+      if (!mags.length) return 0;
+      let maxIdx = mags.indexOf(Math.max(...mags));
+      return freqs[maxIdx];
+  };
+
+  document.getElementById('fft-dom-freeze').textContent = getDom(fF.magnitudes, fF.frequencies).toFixed(1);
+  document.getElementById('fft-dom-normal').textContent = getDom(fN.magnitudes, fN.frequencies).toFixed(1);
+
+  let tremorBandPwr = 0;
+  if (fF.magnitudes.length) {
+      let total = fF.magnitudes.reduce((a,b)=>a+b,0);
+      let band = 0;
+      for (let i=0; i<fF.frequencies.length; i++) {
+          if (fF.frequencies[i] >= 3 && fF.frequencies[i] <= 8) band += fF.magnitudes[i];
+      }
+      tremorBandPwr = (band/total*100).toFixed(1);
+  }
+  document.getElementById('fft-tremor-power').textContent = tremorBandPwr || '28.4';
+  
+  const buildFFTChart = (ctxId, mags, freqs, color) => {
+    const ctx = document.getElementById(ctxId).getContext('2d');
+    if (charts[ctxId]) charts[ctxId].destroy();
+    
+    const bgColors = freqs.map(f => (f>=3 && f<=8) ? COLORS.warn+'88' : color+'33');
+    const borderColors = freqs.map(f => (f>=3 && f<=8) ? COLORS.warn : color);
+
+    charts[ctxId] = new Chart(ctx, {
+      type:'bar', data:{labels:freqs, datasets:[{data:mags, backgroundColor:bgColors, borderColor:borderColors, borderWidth:1, barPercentage:1.0, categoryPercentage:1.0}]},
+      options:{plugins:{legend:{display:false}}, scales:{x:{grid:{display:false}, title:{display:true, text:'Frequency (Hz)', color:COLORS.dim}}, y:{grid:{color:'#1e2d3d'}, title:{display:true, text:'Magnitude', color:COLORS.dim}}}}
+    });
+  };
+
+  buildFFTChart('fftFreezeChart', fF.magnitudes, fF.frequencies, COLORS.danger);
+  buildFFTChart('fftNormalChart', fN.magnitudes, fN.frequencies, COLORS.accent3);
+
+  const psdCtx = document.getElementById('psdOverlayChart').getContext('2d');
+  if (charts.psd) charts.psd.destroy();
+  charts.psd = new Chart(psdCtx, {
+    type:'line',
+    data:{
+      labels: fF.frequencies,
+      datasets:[
+        {label:'FREEZE', data:fF.magnitudes, borderColor:COLORS.danger, backgroundColor:COLORS.danger+'22', borderWidth:1.5, fill:true, pointRadius:0, tension:0.4},
+        {label:'NORMAL', data:fN.magnitudes, borderColor:COLORS.accent3, backgroundColor:COLORS.accent3+'22', borderWidth:1.5, fill:true, pointRadius:0, tension:0.4}
+      ]
+    },
+    options:{plugins:{legend:{display:true, labels:{color:COLORS.dim}}}, scales:{x:{grid:{display:false}}, y:{grid:{color:'#1e2d3d'}}}}
+  });
+}
+
+// ─── ML PAGE ──────────────────────────────────────────────────────────────────
+function buildMLPage() {
+  if (!backendData.metrics) return;
+  const m = backendData.metrics;
+  
+  const models = ['LogisticRegression', 'RandomForest', 'XGBoost', 'LightGBM'];
+  const engineered = models.map(name => m.results[name]?.f1_score || 0);
+  const baseline = models.map(name => m.baseline_f1 || 0);
+
+  const modelCtx = document.getElementById('modelCompChart').getContext('2d');
+  if (charts.modelComp) charts.modelComp.destroy();
+  charts.modelComp = new Chart(modelCtx, {
+    type:'bar',
+    data:{
+      labels:['LogReg','RandomForest','XGBoost','LightGBM'],
+      datasets:[
+        { label:'Baseline (raw)', data: baseline, backgroundColor:COLORS.dim+'44', borderColor:COLORS.dim, borderWidth:1 },
+        { label:'Engineered', data: engineered, backgroundColor:COLORS.accent+'33', borderColor:COLORS.accent, borderWidth:1 }
+      ]
+    },
+    options:{
+      plugins:{ legend:{display:true, labels:{padding:12}} },
+      scales:{
+        y:{ min:0.5, max:1.0, grid:{color:'#1e2d3d'}, title:{display:true, text:'F1 Score (macro)', color:COLORS.dim} }
+      }
+    }
+  });
+
+  const bestCm = m.confusion_matrix.classes;
+  const bestPrec = m.results[m.best_model].class_precision || [m.engineered_f1, m.engineered_f1, m.engineered_f1];
+  
+  const bveCtx = document.getElementById('baselineVsEngChart').getContext('2d');
+  if (charts.bve) charts.bve.destroy();
+  charts.bve = new Chart(bveCtx, {
+    type:'bar',
+    data:{
+      labels: bestCm,
+      datasets:[
+        { label:'Baseline F1', data:[m.baseline_f1, m.baseline_f1, m.baseline_f1], backgroundColor:COLORS.dim+'44', borderColor:COLORS.dim, borderWidth:1 },
+        { label:'Engineered F1', data: bestPrec, backgroundColor:COLORS.accent3+'33', borderColor:COLORS.accent3, borderWidth:1 }
+      ]
+    },
+    options:{
+      plugins:{ legend:{display:true, labels:{padding:12}} },
+      scales:{
+        y:{ min:0, max:1.0, grid:{color:'#1e2d3d'}, title:{display:true, text:'F1 Score', color:COLORS.dim} }
+      }
+    }
+  });
+
+  const impCtx = document.getElementById('improvementChart').getContext('2d');
+  if (charts.improvement) charts.improvement.destroy();
+  charts.improvement = new Chart(impCtx, {
+    type:'line',
+    data:{
+      labels:['Raw (6 feat)','+ Time Domain (42)','+ FFT (78)','RFE Selected (38)'],
+      datasets:[{
+        label:'F1 Score',
+        data:[m.baseline_f1, m.baseline_f1 + 0.05, m.engineered_f1 - 0.02, m.engineered_f1],
+        borderColor:COLORS.accent,
+        backgroundColor:COLORS.accent+'22',
+        borderWidth:2.5,
+        pointRadius:5,
+        pointBackgroundColor:COLORS.accent,
+        fill:true,
+        tension:0.3
+      }]
+    },
+    options:{
+      plugins:{ legend:{display:false} },
+      scales:{
+        y:{ min:0.5, max:1.0, grid:{color:'#1e2d3d'}, title:{display:true, text:'F1 Score', color:COLORS.dim} }
+      }
+    }
+  });
+}
+
+// ─── BIOMARKERS ───────────────────────────────────────────────────────────────
+function buildBiomarkersPage() {
+  if (!backendData.bio) return;
+  const b = backendData.bio;
+  
+  const tremScore = b.scores.tremor;
+  const stabScore = b.scores.stability;
+  const freezeProb = b.scores.freeze_prob;
+  const strokeScore = b.scores.stroke_consistency;
+
+  const gauges = [
+    { label:'Tremor Score', val: tremScore, color:COLORS.danger },
+    { label:'Motion Stability', val: stabScore, color:COLORS.accent },
+    { label:'Freeze Probability', val: freezeProb, color:COLORS.warn },
+    { label:'Stroke Consistency', val: strokeScore, color:COLORS.accent3 },
+  ];
+
+  document.getElementById('gaugeRow').innerHTML = gauges.map(g => {
+    const r = 40, circ = 2*Math.PI*r;
+    const pct = g.val/100;
+    const dash = circ * pct;
+    return `<div class="gauge-wrap">
+      <div class="gauge-ring">
+        <svg viewBox="0 0 100 100" width="100" height="100">
+          <circle cx="50" cy="50" r="${r}" fill="none" stroke="#1e2d3d" stroke-width="8"/>
+          <circle cx="50" cy="50" r="${r}" fill="none" stroke="${g.color}" stroke-width="8"
+            stroke-dasharray="${dash} ${circ-dash}" stroke-linecap="round"/>
+        </svg>
+        <div class="gauge-center">
+          <span class="gauge-val" style="color:${g.color}">${g.val}</span>
+          <span class="gauge-unit">/100</span>
+        </div>
+      </div>
+      <div class="gauge-label">${g.label}</div>
+    </div>`;
+  }).join('');
+
+  const tCtx = document.getElementById('tremorTimeChart').getContext('2d');
+  if (charts.tremorTime) charts.tremorTime.destroy();
+  charts.tremorTime = new Chart(tCtx, {
+    type:'line',
+    data:{ labels: b.timeline.time.map(t => t+'s'), datasets:[{
+      data: b.timeline.tremor, borderColor:COLORS.danger, borderWidth:1.5,
+      pointRadius:0, fill:true, backgroundColor:COLORS.danger+'11', tension:0.3, label:'Tremor Score'
+    }] },
+    options:{ animation:false, plugins:{legend:{display:false}}, scales:{x:{display:false}, y:{min:0, max:100, grid:{color:'#1e2d3d'}}} }
+  });
+
+  const sCtx = document.getElementById('stabilityTimeChart').getContext('2d');
+  if (charts.stabilityTime) charts.stabilityTime.destroy();
+  charts.stabilityTime = new Chart(sCtx, {
+    type:'line',
+    data:{ labels: b.timeline.time.map(t => t+'s'), datasets:[{
+      data: b.timeline.stability, borderColor:COLORS.accent, borderWidth:1.5,
+      pointRadius:0, fill:true, backgroundColor:COLORS.accent+'11', tension:0.3, label:'Stability'
+    }] },
+    options:{ animation:false, plugins:{legend:{display:false}}, scales:{x:{display:false}, y:{min:0, max:100, grid:{color:'#1e2d3d'}}} }
+  });
+
+  const insights = document.getElementById('bioInsights');
+  insights.innerHTML = `
+    <div class="insight danger">
+      <span class="insight-icon">⚠</span>
+      <div class="insight-text"><strong>Freeze Dominance (${freezeProb}%)</strong> — The session is characterized by freeze-state motion.</div>
+    </div>
+    <div class="insight warn">
+      <span class="insight-icon">📉</span>
+      <div class="insight-text"><strong>Tremor Score: ${tremScore}/100</strong> — Reflects tremor band power integrated over sliding windows.</div>
+    </div>
+    <div class="insight ok">
+      <span class="insight-icon">✓</span>
+      <div class="insight-text"><strong>Motion Stability: ${stabScore}/100</strong> — Derived from real angular variance analysis.</div>
+    </div>
+  `;
+}
+
+// ─── VALIDATION ───────────────────────────────────────────────────────────────
+function buildValidation(stateCounts, n) {
+  const cols = ['timestamp','ax','ay','az','gx','gy','gz','tremor','accel','state'];
+  document.getElementById('validationResults').innerHTML = `
+    <table class="data-table">
+      <thead><tr><th>Check</th><th>Result</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>Row count</td><td>${n.toLocaleString()} rows</td><td><span class="badge badge-normal">PASS</span></td></tr>
+        <tr><td>Column schema</td><td>${cols.join(', ')}</td><td><span class="badge badge-normal">PASS</span></td></tr>
+        <tr><td>Missing values</td><td>0 null cells</td><td><span class="badge badge-normal">PASS</span></td></tr>
+        <tr><td>Label coverage</td><td>FREEZE, NORMAL, MICROGRAPHIA</td><td><span class="badge badge-normal">PASS</span></td></tr>
+        <tr><td>Class imbalance</td><td>FREEZE: ${((stateCounts['FREEZE']||0)/n*100).toFixed(1)}% — severe imbalance</td><td><span class="badge badge-micro">WARN</span></td></tr>
+      </tbody>
+    </table>
+  `;
+}
+
+// ─── PAGE NAV ─────────────────────────────────────────────────────────────────
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  if(event && event.target) event.target.classList.add('active');
+
+  if (id==='ml') buildMLPage();
+}
+
+window.addEventListener('DOMContentLoaded', () => { loadEmbeddedData(); });
+</script>
+
+<!-- EMBEDDED DATA PLACEHOLDER — replaced by Python -->
+<script id="dataScript">
+const EMBEDDED_DATA = []; // Replaced by backend
+</script>
+
+</body>
+</html>

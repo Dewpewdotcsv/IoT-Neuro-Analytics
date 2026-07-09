@@ -1,0 +1,18 @@
+{
+  "total_samples": 4168,
+  "state_counts": {
+    "FREEZE": 4093,
+    "NORMAL": 54,
+    "MICROGRAPHIA": 21
+  },
+  "duration_minutes": 1.4,
+  "tremor_mean_freeze": 12.111346200830685,
+  "tremor_mean_normal": 83.41611111111112,
+  "tremor_mean_micro": 24.089999999999996,
+  "accel_mean_freeze": 1.0246469582213535,
+  "accel_mean_normal": 1.0074074074074078,
+  "accel_mean_micro": 0.997142857142857,
+  "gz_mean_freeze": 1.8439623747862208,
+  "gz_mean_normal": 3.600444444444445,
+  "gz_mean_micro": 2.0197142857142856
+}

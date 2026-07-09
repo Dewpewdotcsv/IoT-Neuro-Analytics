@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+scikit-learn
+xgboost
+lightgbm
+shap
+pandas
+numpy
+scipy
+python-multipart
